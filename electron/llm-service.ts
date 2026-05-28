@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import fs from 'fs'
 import path from 'path'
 import { getSettings } from './settings-store'
+import { getScenarioLLM } from './llm-store'
 import { loadSchemaPrompt } from './schema-loader'
 import { logLLMInteraction, type LLMLogEntry } from './llm-logger'
 import { stripThinking, extractThinking } from './utils'
@@ -57,11 +58,36 @@ interface RunLLMParams {
 }
 
 // ---------------------------------------------------------------------------
+// Settings resolution: overrideSettings → scenario config → legacy settings
+// ---------------------------------------------------------------------------
+
+function resolveSettings(overrideSettings?: RunLLMParams['overrideSettings'], role?: string) {
+  // 1. Explicit override takes priority
+  if (overrideSettings) return overrideSettings
+
+  // 2. Scenario-based config from llm-store
+  if (role === 'compile' || role === 'qa' || role === 'review') {
+    const provider = getScenarioLLM(role)
+    if (provider) {
+      return {
+        provider: provider.protocol === 'anthropic' ? 'anthropic' : 'openai',
+        apiKey: provider.apiKey,
+        baseURL: provider.baseURL,
+        model: provider.model,
+      }
+    }
+  }
+
+  // 3. Fallback to legacy settings
+  return getSettings().llm
+}
+
+// ---------------------------------------------------------------------------
 // Internal: shared LLM invocation — handles both providers, logging, errors
 // ---------------------------------------------------------------------------
 
 async function runLLM(params: RunLLMParams): Promise<string> {
-  const settings = params.overrideSettings || getSettings().llm
+  const settings = resolveSettings(params.overrideSettings, params.logInfo?.role)
   const startTime = Date.now()
   const promptLen = params.messages.reduce((sum, m) => sum + m.content.length, 0)
   const role = params.logInfo?.role || 'chat'
@@ -183,7 +209,7 @@ export async function* chatStream(
   logInfo?: { kbPath: string; role: LLMLogEntry['role']; qaSessionId?: string },
   signal?: AbortSignal,
 ): AsyncGenerator<StreamToken, void, undefined> {
-  const settings = overrideSettings || getSettings().llm
+  const settings = resolveSettings(overrideSettings, logInfo?.role)
   const startTime = Date.now()
   const promptLen = messages.reduce((sum, m) => sum + m.content.length, 0)
   const role = logInfo?.role || 'chat'
