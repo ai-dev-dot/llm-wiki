@@ -1,3 +1,5 @@
+import type { LLMProvider, LLMScenarios, LLMConfig } from '../../electron/llm-store'
+
 export function useIPC() {
   const api = window.electronAPI
   return {
@@ -203,6 +205,24 @@ export function useIPC() {
     // Preload progress
     onPreloadProgress: (callback: (p: PreloadProgress) => void) =>
       api.on('preload:progress', callback) as () => void,
+
+    // LLM Config
+    getLLMConfig: () =>
+      api.invoke('llm:get-config') as Promise<LLMConfig>,
+    saveLLMConfig: (config: LLMConfig) =>
+      api.invoke('llm:save-config', config) as Promise<{ success: boolean }>,
+    addLLMProvider: (provider: Omit<LLMProvider, 'id'>) =>
+      api.invoke('llm:add-provider', provider) as Promise<{ success: boolean; provider?: LLMProvider; errors?: string[] }>,
+    updateLLMProvider: (id: string, updates: Partial<LLMProvider>) =>
+      api.invoke('llm:update-provider', id, updates) as Promise<{ success: boolean; error?: string }>,
+    deleteLLMProvider: (id: string) =>
+      api.invoke('llm:delete-provider', id) as Promise<{ success: boolean }>,
+    testLLMConnection: (provider: LLMProvider) =>
+      api.invoke('llm:test-connection', provider) as Promise<{ success: boolean; message: string }>,
+    getScenarioLLM: (scenario: 'compile' | 'qa' | 'review') =>
+      api.invoke('llm:get-scenario', scenario) as Promise<LLMProvider | null>,
+    updateLLMScenarios: (scenarios: Partial<LLMScenarios>) =>
+      api.invoke('llm:update-scenarios', scenarios) as Promise<{ success: boolean }>,
   }
 }
 
