@@ -163,7 +163,7 @@ export default function SettingsView({ kbPath }: Props) {
         <>
           {/* LLM Manager */}
           <section className="mb-8">
-            <LLMManager />
+            <LLMManager kbPath={kbPath} />
           </section>
 
           {/* Schema Update */}
