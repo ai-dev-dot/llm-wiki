@@ -22,8 +22,8 @@ import { stripThinking } from './utils'
 import { distanceToSimilarity } from './vector-utils'
 import { loadSchemaPrompt } from './schema-loader'
 import { normalizeWikiPage } from './wiki-normalizer'
-import { getSettings } from './settings-store'
-import type { LLMConfig } from './settings-store'
+import { getScenarioLLM, getLLMConfig } from './llm-store'
+import type { LLMProvider } from './llm-store'
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -222,18 +222,22 @@ export interface CompileProgress {
 // Review helpers
 // ---------------------------------------------------------------------------
 
-function getLLMSettings() {
-  return getSettings()
+/** Convert an LLMProvider to the overrideSettings format expected by chat(). */
+function providerToOverrideSettings(provider: LLMProvider): { provider: string; apiKey: string; baseURL: string; model: string } {
+  return {
+    provider: provider.protocol === 'anthropic' ? 'anthropic' : 'openai',
+    apiKey: provider.apiKey,
+    baseURL: provider.baseURL,
+    model: provider.model,
+  }
 }
 
-function getReviewSettings(): LLMConfig | null {
-  const s = getSettings()
-  // If review_llm is explicitly configured, use it. Otherwise use main llm.
-  if (s.review_llm?.model) {
-    return { ...s.llm, ...s.review_llm }
-  }
-  // No review model configured — default to main llm
-  if (s.llm.model) return s.llm
+function getReviewSettings(): { provider: string; apiKey: string; baseURL: string; model: string } | null {
+  // Priority: review scenario → compile scenario → null
+  const review = getScenarioLLM('review')
+  if (review) return providerToOverrideSettings(review)
+  const compile = getScenarioLLM('compile')
+  if (compile) return providerToOverrideSettings(compile)
   return null
 }
 
@@ -559,8 +563,8 @@ export async function incrementalCompile(
   // STEP 4.5 — Content Review (with retry)
   // ==================================================================
   let reviewFeedback = ''
-  const settings = getLLMSettings()
-  const reviewEnabled = settings.enable_content_review !== false
+  const llmConfig = getLLMConfig()
+  const reviewEnabled = llmConfig.enable_content_review !== false
   const reviewSettings = getReviewSettings()
 
   if (reviewEnabled && reviewSettings) {
@@ -604,7 +608,11 @@ export async function incrementalCompile(
             '请直接输出修复后的完整 Wiki 页面 Markdown（包含 YAML frontmatter）。',
           ].join('\n') },
         ]
-        const retryOutput = await chat(retryPrompt, overrideSettings || settings.llm, { kbPath, role: 'retry' })
+        const compileOverride = overrideSettings ?? (() => {
+          const p = getScenarioLLM('compile')
+          return p ? providerToOverrideSettings(p) : undefined
+        })()
+        const retryOutput = await chat(retryPrompt, compileOverride, { kbPath, role: 'compile' })
         console.log(`[Compile] Step 4.5 重新生成完成 (${((Date.now() - retryT0) / 1000).toFixed(1)}s)`)
         compileOutput = retryOutput
         reviewFeedback = reviewResult.feedback
