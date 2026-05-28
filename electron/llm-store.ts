@@ -105,7 +105,9 @@ export function updateProvider(id: string, updates: Partial<LLMProvider>): void 
   if (index === -1) {
     throw new Error(`Provider not found: ${id}`)
   }
-  config.providers[index] = { ...config.providers[index], ...updates }
+  // Prevent id from being overwritten
+  const { id: _ignored, ...safeUpdates } = updates
+  config.providers[index] = { ...config.providers[index], ...safeUpdates }
   saveLLMConfig(config)
 }
 
