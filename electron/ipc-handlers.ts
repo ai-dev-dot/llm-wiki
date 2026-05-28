@@ -35,6 +35,7 @@ import {
   deleteConversation, getConversationHistory, updateFeedback,
 } from './conversation-store'
 import { listGaps, deleteGap, getGapStats } from './gap-store'
+import { getLLMConfig, saveLLMConfig, getProvider, addProvider, updateProvider, deleteProvider, getScenarioLLM, updateScenarios, validateProvider } from './llm-store'
 import { generateDailyReport } from './report-generator'
 import pathModule from 'path'
 import crypto from 'crypto'
@@ -1291,5 +1292,60 @@ ${answer}
   // QA daily report
   ipcMain.handle('report:qa-daily', (_event, kbPath: string) => {
     return generateDailyReport(kbPath)
+  })
+
+  // -----------------------------------------------------------------------
+  // LLM config (providers & scenarios)
+  // -----------------------------------------------------------------------
+
+  ipcMain.handle('llm:get-config', () => {
+    return getLLMConfig()
+  })
+
+  ipcMain.handle('llm:save-config', (_event, config) => {
+    saveLLMConfig(config)
+    return { success: true }
+  })
+
+  ipcMain.handle('llm:add-provider', (_event, provider) => {
+    const errors = validateProvider(provider)
+    if (errors.length > 0) {
+      return { success: false, errors }
+    }
+    const newProvider = addProvider(provider)
+    return { success: true, provider: newProvider }
+  })
+
+  ipcMain.handle('llm:update-provider', (_event, id, updates) => {
+    try {
+      updateProvider(id, updates)
+      return { success: true }
+    } catch (err: any) {
+      return { success: false, error: err.message }
+    }
+  })
+
+  ipcMain.handle('llm:delete-provider', (_event, id) => {
+    deleteProvider(id)
+    return { success: true }
+  })
+
+  ipcMain.handle('llm:test-connection', async (_event, provider) => {
+    const { testConnection } = await import('./llm-service')
+    return testConnection({
+      provider: provider.protocol === 'anthropic' ? 'anthropic' : 'openai',
+      apiKey: provider.apiKey,
+      baseURL: provider.baseURL,
+      model: provider.model,
+    })
+  })
+
+  ipcMain.handle('llm:get-scenario', (_event, scenario) => {
+    return getScenarioLLM(scenario)
+  })
+
+  ipcMain.handle('llm:update-scenarios', (_event, scenarios) => {
+    updateScenarios(scenarios)
+    return { success: true }
   })
 }
