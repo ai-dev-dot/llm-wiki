@@ -1,21 +1,28 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useIPC } from '../hooks/useIPC'
-import { LLM_PROVIDERS, findProvider } from '../providers'
 
 interface Props {
   onComplete: (kbPath: string) => void
 }
 
-const CUSTOM_MODEL = '__custom__'
+// Preset templates for common providers (not a stored list — just UX defaults)
+const PRESETS = [
+  { id: 'openai', name: 'OpenAI', protocol: 'openai' as const, baseURL: 'https://api.openai.com/v1', model: 'gpt-4o' },
+  { id: 'anthropic', name: 'Anthropic (Claude)', protocol: 'anthropic' as const, baseURL: '', model: 'claude-sonnet-4-6' },
+  { id: 'deepseek', name: 'DeepSeek', protocol: 'openai' as const, baseURL: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { id: 'qwen', name: '通义千问 (Alibaba)', protocol: 'openai' as const, baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-max' },
+  { id: 'google', name: 'Google (Gemini)', protocol: 'openai' as const, baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-pro' },
+  { id: 'custom', name: '自定义 (Custom)', protocol: 'openai' as const, baseURL: '', model: '' },
+]
 
 export default function Onboarding({ onComplete }: Props) {
   const [step, setStep] = useState(0)
 
-  // LLM config — derived from selected provider
-  const [providerId, setProviderId] = useState('openai')
-  const [modelId, setModelId] = useState('gpt-4o')
-  const [customModel, setCustomModel] = useState('')
+  // LLM config — derived from selected preset
+  const [presetId, setPresetId] = useState('openai')
   const [baseURL, setBaseURL] = useState('https://api.openai.com/v1')
+  const [model, setModel] = useState('gpt-4o')
+  const [protocol, setProtocol] = useState<'openai' | 'anthropic' | 'custom'>('openai')
   const [apiKey, setApiKey] = useState('')
 
   const [loading, setLoading] = useState(false)
@@ -25,38 +32,25 @@ export default function Onboarding({ onComplete }: Props) {
 
   const ipc = useIPC()
 
-  const currentProvider = useMemo(() => findProvider(providerId), [providerId])
-  const isCustomModel = modelId === CUSTOM_MODEL
-
-  const effectiveModel = isCustomModel ? customModel.trim() : modelId
-
-  const handleProviderChange = (id: string) => {
-    setProviderId(id)
+  const handlePresetChange = (id: string) => {
+    setPresetId(id)
     setTestResult(null)
-    const p = findProvider(id)
+    const p = PRESETS.find(pr => pr.id === id)
     if (p) {
       setBaseURL(p.baseURL)
-      if (p.models.length > 0) {
-        setModelId(p.models[0].id)
-        setCustomModel('')
-      } else {
-        // Custom provider — switch to free-text input
-        setModelId(CUSTOM_MODEL)
-        setCustomModel('')
-      }
+      setModel(p.model)
+      setProtocol(p.protocol)
     }
   }
 
   const handleSaveLLM = async () => {
     if (!apiKey.trim()) return
-    const p = currentProvider
-    const effectiveProvider = p?.useAnthropicSDK ? 'anthropic' : 'openai'
     await ipc.saveSettings({
       llm: {
-        provider: effectiveProvider,
+        provider: protocol === 'anthropic' ? 'anthropic' : 'openai',
         apiKey: apiKey.trim(),
-        baseURL: p?.useAnthropicSDK ? '' : baseURL.trim(),
-        model: effectiveModel || 'gpt-4o',
+        baseURL: protocol === 'anthropic' ? '' : baseURL.trim(),
+        model: model.trim() || 'gpt-4o',
       },
     })
   }
@@ -130,22 +124,22 @@ export default function Onboarding({ onComplete }: Props) {
             <p className="text-[#6e6e8a] text-sm mb-6">只需填写 API Key，其他选填。</p>
 
             <div className="space-y-4">
-              {/* Provider dropdown */}
+              {/* Provider preset dropdown */}
               <div>
                 <label className="text-xs text-[#6e6e8a] mb-1.5 block">模型服务商</label>
                 <select
-                  value={providerId}
-                  onChange={(e) => handleProviderChange(e.target.value)}
+                  value={presetId}
+                  onChange={(e) => handlePresetChange(e.target.value)}
                   className="w-full bg-[#181825] text-[#cdd6f4] rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#cba6f7] border border-[#313244]"
                 >
-                  {LLM_PROVIDERS.map(p => (
+                  {PRESETS.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
               </div>
 
-              {/* Base URL (hidden for Anthropic, auto-filled for others) */}
-              {!currentProvider?.useAnthropicSDK && (
+              {/* Base URL (hidden for Anthropic) */}
+              {protocol !== 'anthropic' && (
                 <div>
                   <label className="text-xs text-[#6e6e8a] mb-1.5 block">API 地址</label>
                   <input
@@ -158,44 +152,16 @@ export default function Onboarding({ onComplete }: Props) {
                 </div>
               )}
 
-              {/* Model selector */}
+              {/* Model */}
               <div>
                 <label className="text-xs text-[#6e6e8a] mb-1.5 block">模型</label>
-                {currentProvider && currentProvider.models.length > 0 ? (
-                  <>
-                    <select
-                      value={modelId}
-                      onChange={(e) => {
-                        setModelId(e.target.value)
-                        setTestResult(null)
-                      }}
-                      className="w-full bg-[#181825] text-[#cdd6f4] rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#cba6f7] border border-[#313244]"
-                    >
-                      {currentProvider.models.map(m => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                      ))}
-                      <option value={CUSTOM_MODEL}>其他模型（手动输入）...</option>
-                    </select>
-                    {isCustomModel && (
-                      <input
-                        type="text"
-                        value={customModel}
-                        onChange={(e) => setCustomModel(e.target.value)}
-                        placeholder="输入模型名称，如 gpt-5"
-                        className="w-full bg-[#181825] text-[#cdd6f4] rounded-xl px-3 py-2.5 text-sm mt-2 outline-none focus:ring-2 focus:ring-[#cba6f7] border border-[#313244] placeholder:text-[#3a3a4a]"
-                        autoFocus
-                      />
-                    )}
-                  </>
-                ) : (
-                  <input
-                    type="text"
-                    value={customModel}
-                    onChange={(e) => setCustomModel(e.target.value)}
-                    placeholder="输入模型名称"
-                    className="w-full bg-[#181825] text-[#cdd6f4] rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#cba6f7] border border-[#313244] placeholder:text-[#3a3a4a]"
-                  />
-                )}
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => { setModel(e.target.value); setTestResult(null) }}
+                  placeholder="如 gpt-4o"
+                  className="w-full bg-[#181825] text-[#cdd6f4] rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#cba6f7] border border-[#313244] placeholder:text-[#3a3a4a]"
+                />
               </div>
 
               {/* API Key */}
@@ -215,18 +181,17 @@ export default function Onboarding({ onComplete }: Props) {
             <div className="mt-4">
               <button
                 onClick={async () => {
-                  if (!apiKey.trim() || !effectiveModel) {
-                    setTestResult({ success: false, message: '请先填写 API Key 并选择模型' })
+                  if (!apiKey.trim() || !model.trim()) {
+                    setTestResult({ success: false, message: '请先填写 API Key 和模型名称' })
                     return
                   }
                   setTesting(true)
                   setTestResult(null)
-                  const p = currentProvider
                   const r = await ipc.testLLM({
-                    provider: p?.useAnthropicSDK ? 'anthropic' : 'openai',
+                    provider: protocol === 'anthropic' ? 'anthropic' : 'openai',
                     apiKey: apiKey.trim(),
-                    baseURL: p?.useAnthropicSDK ? '' : baseURL.trim(),
-                    model: effectiveModel,
+                    baseURL: protocol === 'anthropic' ? '' : baseURL.trim(),
+                    model: model.trim(),
                   })
                   setTestResult(r)
                   setTesting(false)
