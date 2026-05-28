@@ -83,7 +83,7 @@ describe('splitWikiPages', () => {
       '',
       '# Page A',
       '',
-      'Content of A.',
+      'This is the full content of Page A with enough text to pass the minimum length check.',
       '',
       '---',
       'type: concept',
@@ -91,7 +91,7 @@ describe('splitWikiPages', () => {
       '',
       '# Page B',
       '',
-      'Content of B.',
+      'This is the full content of Page B with enough text to pass the minimum length check.',
     ].join('\n')
 
     const pages = splitWikiPages(output)
@@ -104,11 +104,11 @@ describe('splitWikiPages', () => {
     const output = [
       '# Wiki 索引',
       '',
-      'Index content.',
+      'Index content that is long enough to pass the minimum body length check.',
       '',
       '# Real Page',
       '',
-      'Real content.',
+      'Real content with enough text to pass the minimum body length check for the page splitter.',
     ].join('\n')
 
     const pages = splitWikiPages(output)
@@ -120,11 +120,11 @@ describe('splitWikiPages', () => {
     const output = [
       '# wiki index',
       '',
-      'Index content.',
+      'Index content that is long enough to pass the minimum body length check.',
       '',
       '# Real Page',
       '',
-      'Real content.',
+      'Real content with enough text to pass the minimum body length check for the page splitter.',
     ].join('\n')
 
     const pages = splitWikiPages(output)
@@ -136,11 +136,11 @@ describe('splitWikiPages', () => {
     const output = [
       '# index',
       '',
-      'Index content.',
+      'Index content that is long enough to pass the minimum body length check.',
       '',
       '# Real Page',
       '',
-      'Real content.',
+      'Real content with enough text to pass the minimum body length check for the page splitter.',
     ].join('\n')
 
     const pages = splitWikiPages(output)

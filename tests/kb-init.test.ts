@@ -41,7 +41,7 @@ describe('KB-Init', () => {
     // Verify content is non-empty
     const systemContent = fs.readFileSync(path.join(tmpDir, 'schema', 'system.md'), 'utf-8')
     expect(systemContent.length).toBeGreaterThan(0)
-    expect(systemContent).toContain('知译 KnowCompile')
+    expect(systemContent).toContain('知识编译助手')
   })
 
   it('3. creates .gitignore with correct entries', () => {
