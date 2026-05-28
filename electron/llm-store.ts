@@ -82,3 +82,39 @@ export function saveLLMConfig(config: LLMConfig): void {
   }
   fs.writeFileSync(p, JSON.stringify(config, null, 2), 'utf-8')
 }
+
+export function getProvider(id: string): LLMProvider | null {
+  const config = getLLMConfig()
+  return config.providers.find(p => p.id === id) || null
+}
+
+export function addProvider(provider: Omit<LLMProvider, 'id'>): LLMProvider {
+  const config = getLLMConfig()
+  const newProvider: LLMProvider = {
+    ...provider,
+    id: randomUUID(),
+  }
+  config.providers.push(newProvider)
+  saveLLMConfig(config)
+  return newProvider
+}
+
+export function updateProvider(id: string, updates: Partial<LLMProvider>): void {
+  const config = getLLMConfig()
+  const index = config.providers.findIndex(p => p.id === id)
+  if (index === -1) {
+    throw new Error(`Provider not found: ${id}`)
+  }
+  config.providers[index] = { ...config.providers[index], ...updates }
+  saveLLMConfig(config)
+}
+
+export function deleteProvider(id: string): void {
+  const config = getLLMConfig()
+  config.providers = config.providers.filter(p => p.id !== id)
+  // Update scenarios if deleted provider was referenced
+  if (config.scenarios.compile === id) config.scenarios.compile = ''
+  if (config.scenarios.qa === id) config.scenarios.qa = ''
+  if (config.scenarios.review === id) config.scenarios.review = ''
+  saveLLMConfig(config)
+}
