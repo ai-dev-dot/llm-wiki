@@ -3,7 +3,8 @@ import { vi } from 'vitest'
 export type MockIPCOverrides = Partial<Record<
   | 'kbPath' | 'wikiPages' | 'wikiContent' | 'backlinks' | 'extractedLinks'
   | 'searchResults' | 'settings' | 'graphData' | 'conversations' | 'gaps'
-  | 'llmLogs' | 'qaAnalytics' | 'qaAnalyticsStats' | 'systemInfo',
+  | 'llmLogs' | 'qaAnalytics' | 'qaAnalyticsStats' | 'systemInfo'
+  | 'llmConfig',
   any
 >>
 
@@ -97,6 +98,19 @@ export function createMockIPC(overrides: MockIPCOverrides = {}) {
 
     getQAAnalytics: vi.fn().mockResolvedValue(o.qaAnalytics ?? []),
     getQAAnalyticsStats: vi.fn().mockResolvedValue(o.qaAnalyticsStats ?? {}),
+
+    // LLM Config
+    getLLMConfig: vi.fn().mockResolvedValue(o.llmConfig ?? {
+      providers: [],
+      scenarios: { compile: '', qa: '', review: '' },
+    }),
+    saveLLMConfig: vi.fn().mockResolvedValue({ success: true }),
+    addLLMProvider: vi.fn().mockResolvedValue({ success: true, provider: { id: 'p-1', name: 'Test', apiKey: 'sk-test', baseURL: 'https://api.test.com/v1', model: 'test-model', protocol: 'openai', maxTokens: 16384, temperature: 1.0 } }),
+    updateLLMProvider: vi.fn().mockResolvedValue({ success: true }),
+    deleteLLMProvider: vi.fn().mockResolvedValue({ success: true }),
+    testLLMConnection: vi.fn().mockResolvedValue({ success: true, message: '连接成功' }),
+    getScenarioLLM: vi.fn().mockResolvedValue(null),
+    updateLLMScenarios: vi.fn().mockResolvedValue({ success: true }),
 
     invoke: vi.fn().mockResolvedValue(undefined),
     on: vi.fn().mockReturnValue(() => {}),
