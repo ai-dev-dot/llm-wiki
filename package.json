@@ -4,7 +4,7 @@
   "description": "知译 KnowCompile - 把资料编译成你的第二大脑",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite --port 5199 --strictPort",
+    "dev": "npm run dev:all",
     "build": "npm run build:main && vite build",
     "build:main": "tsc -p tsconfig.node.json",
     "dev:main": "npm run build:main && cross-env VITE_DEV_SERVER_URL=http://localhost:5199 electron .",
