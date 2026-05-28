@@ -16,7 +16,7 @@
 | 搜索 | FlexSearch |
 | 测试 | Vitest |
 
-**多模型协作**：编译和审查可使用不同 LLM（设置中的 `review_llm` 字段，未配置时默认使用主 LLM）。推荐编译用强模型，审查用廉价模型，在保证质量的同时控制成本。内容审查可通过 `enable_content_review` 开关。
+**多模型协作**：用户可配置多个 LLM 供应商，为编译、问答、内容审查三个场景分别选择不同的模型。推荐编译用强模型，审查用廉价模型，在保证质量的同时控制成本。内容审查可通过 `enable_content_review` 开关。
 
 **用户零额外安装**：所有组件打包进 Electron 安装包，包括 embedding 模型和数据库。
 
@@ -35,6 +35,7 @@ electron/           # 主进程（Electron main process）
   embedding-service.ts # bge-m3 嵌入（ONNX 工作线程）
   vector-db.ts      # LanceDB 封装
   index-db.ts       # SQLite 封装（better-sqlite3）
+  llm-store.ts      # LLM 配置管理（多供应商、场景配置）
   llm-logger.ts     # LLM 交互日志
   qa-analytics.ts   # 问答管道指标
   conversation-store.ts # 对话持久化（JSON 文件）
@@ -67,6 +68,7 @@ src/                # 渲染进程（React）
     IngestInput.tsx    # 三种摄入模式（拖放/粘贴/URL）
     RawFileList.tsx    # 文件列表 + 批量编译 + 预览
     DropZone.tsx       # 文件拖放区
+    LLMManager.tsx     # LLM 供应商管理 UI
   hooks/
     useIPC.ts       # IPC 类型化封装
   test-utils/        # 渲染层测试工具
@@ -77,6 +79,7 @@ tests/              # 后端测试
   helpers/
     llm-setup.ts    # LLM 测试凭证加载
   compile-prompt-review.ts # 编译提示词质量评审脚本
+  llm-store.test.ts # LLM 配置管理单元测试
 ```
 
 ---
@@ -167,7 +170,7 @@ raw/ 文件只注册 SQLite 元数据，不做向量嵌入。编译时的语义�
 
 ### invoke 通道（渲染进程 → 主进程 → 返回）
 
-`kb:*`, `wiki:*`, `raw:*`, `schema:*`, `settings:*`, `llm:*`, `compile:*`, `conflicts:*`, `index:*`, `diagnostics:*`, `search:*`, `graph:*`, `export:*`, `samples:*`, `conv:*`, `qa:*`, `llm-logs:*`, `qa-analytics:*`
+`kb:*`, `wiki:*`, `raw:*`, `schema:*`, `settings:*`, `llm:*`, `compile:*`, `conflicts:*`, `index:*`, `diagnostics:*`, `search:*`, `graph:*`, `export:*`, `samples:*`, `conv:*`, `qa:*`, `llm-logs:*`, `qa-analytics:*`, `llm:get-config`, `llm:save-config`, `llm:add-provider`, `llm:update-provider`, `llm:delete-provider`, `llm:test-connection`, `llm:get-scenario`, `llm:update-scenarios`
 
 ### on 通道（主进程 → 渲染进程推送）
 

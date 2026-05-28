@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **技术栈**：Electron + React 19 + TypeScript + Vite + Tailwind CSS + SQLite (better-sqlite3) + LanceDB + bge-m3 (ONNX)
 
-**当前版本**：v0.3.0
+**当前版本**：v0.4.0
 
 ### 版本历史
 
@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | v0.2.2 | ✅ | 渲染层测试基础设施 + 45 个新测试 + IPC mock 工厂 |
 | v0.2.3 | ✅ | 资料摄入全面改造 — PDF 支持 + 文本粘贴 + URL 摄入 + 批量编译 + 文件校验 |
 | v0.3.0 | ✅ | 编译质量系统性提升 — few-shot 示例 + 验证器修复 + 图片资产 + 审查模型独立配置 |
-| v0.4.0 | 规划中 | 定期全局重构、知识库健康检查 |
+| v0.4.0 | ✅ | LLM 配置模块重构 — 多供应商管理、场景化配置、用户完全自定义 |
 
 ---
 
