@@ -49,13 +49,6 @@ npm test
 
 首次启动进入引导页，配置 LLM API Key。支持 Anthropic（Claude）、OpenAI（GPT-4o）、兼容 OpenAI 接口的模型（DeepSeek、MiniMax、Qwen 等）。Embedding 使用本地 bge-m3 模型，无需额外配置。
 
-### 多 LLM 配置
-
-v0.4.0 支持多 LLM 供应商管理：
-- 在设置页面添加多个 LLM 供应商配置
-- 为编译、问答、内容审查三个场景分别选择不同的模型
-- 每个配置支持连接测试，验证 API Key 和端点是否有效
-
 ---
 
 ## 迭代路线
