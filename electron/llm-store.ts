@@ -125,7 +125,7 @@ export function getScenarioLLM(scenario: 'compile' | 'qa' | 'review'): LLMProvid
   const config = getLLMConfig()
   const providerId = config.scenarios[scenario]
   if (!providerId) return null
-  return getProvider(providerId)
+  return config.providers.find(p => p.id === providerId) || null
 }
 
 export function validateProvider(provider: Partial<LLMProvider>): string[] {
