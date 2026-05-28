@@ -120,3 +120,35 @@ export function deleteProvider(id: string): void {
   if (config.scenarios.review === id) config.scenarios.review = ''
   saveLLMConfig(config)
 }
+
+export function getScenarioLLM(scenario: 'compile' | 'qa' | 'review'): LLMProvider | null {
+  const config = getLLMConfig()
+  const providerId = config.scenarios[scenario]
+  if (!providerId) return null
+  return getProvider(providerId)
+}
+
+export function validateProvider(provider: Partial<LLMProvider>): string[] {
+  const errors: string[] = []
+  if (!provider.name?.trim()) errors.push('名称不能为空')
+  if (!provider.apiKey?.trim()) errors.push('API Key 不能为空')
+  if (!provider.baseURL?.trim()) errors.push('Base URL 不能为空')
+  if (!provider.model?.trim()) errors.push('模型名称不能为空')
+  if (!provider.protocol) errors.push('协议类型不能为空')
+  if (provider.maxTokens !== undefined && (provider.maxTokens < 1 || provider.maxTokens > 128000)) {
+    errors.push('Max Tokens 必须在 1-128000 之间')
+  }
+  if (provider.temperature !== undefined && (provider.temperature < 0 || provider.temperature > 2)) {
+    errors.push('Temperature 必须在 0-2 之间')
+  }
+  if (provider.topP !== undefined && (provider.topP < 0 || provider.topP > 1)) {
+    errors.push('Top P 必须在 0-1 之间')
+  }
+  return errors
+}
+
+export function updateScenarios(scenarios: Partial<LLMScenarios>): void {
+  const config = getLLMConfig()
+  config.scenarios = { ...config.scenarios, ...scenarios }
+  saveLLMConfig(config)
+}
