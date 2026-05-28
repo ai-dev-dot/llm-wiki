@@ -10,20 +10,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **技术栈**：Electron + React 19 + TypeScript + Vite + Tailwind CSS + SQLite (better-sqlite3) + LanceDB + bge-m3 (ONNX)
 
-**当前版本**：v0.4.0
-
-### 版本历史
-
-| 版本 | 状态 | 内容 |
-|------|:---:|------|
-| v0.1.0 | ✅ | 流式问答 + 多轮对话 + 反馈 + 行内引用 + 混合检索 + 查询改写 + thinking 展示 + 查询建议 + 内容审查 |
-| v0.2.0 | ✅ | 知识缺口检测 + 智能归档建议 + 知识生长面板 + 反馈驱动检索 |
-| v0.2.1 | ✅ | 统一日志 + Session ID + 成本追踪 + 错误分类 + QA 分析面板 + Markdown 日报 |
-| v0.2.2 | ✅ | 渲染层测试基础设施 + 45 个新测试 + IPC mock 工厂 |
-| v0.2.3 | ✅ | 资料摄入全面改造 — PDF 支持 + 文本粘贴 + URL 摄入 + 批量编译 + 文件校验 |
-| v0.3.0 | ✅ | 编译质量系统性提升 — few-shot 示例 + 验证器修复 + 图片资产 + 审查模型独立配置 |
-| v0.4.0 | ✅ | LLM 配置模块重构 — 多供应商管理、场景化配置、用户完全自定义 |
-
 ---
 
 ## 常用命令
@@ -67,11 +53,12 @@ electron/           # 主进程（Node.js + 原生模块）
   embedding-service.ts # bge-m3 嵌入（ONNX 工作线程）
   vector-db.ts      # LanceDB 封装
   index-db.ts       # SQLite 封装（better-sqlite3）
+  llm-store.ts      # LLM 配置管理（多供应商、场景配置）
 
 src/                # 渲染进程（React + Tailwind）
   App.tsx           # 根组件，视图路由
   views/            # 7 个主视图：QAView, IngestView, WikiView, SettingsView, GraphView, SystemView, LogViewer
-  components/       # UI 组件
+  components/       # UI 组件（含 LLMManager.tsx）
   hooks/useIPC.ts   # IPC 类型化封装
 ```
 
@@ -87,6 +74,12 @@ src/                # 渲染进程（React + Tailwind）
 qa:ask-stream (invoke) → 启动流式问答
 qa:token      (on)     → 每个 token 推送
 qa:token-end  (on)     → 流完成
+```
+
+**LLM 配置通道**：
+```
+llm:get-config, llm:save-config, llm:add-provider, llm:update-provider
+llm:delete-provider, llm:test-connection, llm:get-scenario, llm:update-scenarios
 ```
 
 ### 数据架构
@@ -157,17 +150,13 @@ export KNOWCOMPILE_MODEL="gpt-4o"
 1. **IPC 白名单**：所有 IPC 通道必须在 `preload.ts` 注册，否则渲染进程调用会被阻止
 2. **测试隔离**：组件测试通过 `createMockIPC()` 完全隔离，不依赖真实 Electron 环境
 3. **增量编译**：编译管道基于 SHA-256 哈希检测变更，只处理新增/修改的 raw 文件
-4. **内容审查**：编译和问答都支持独立的审查模型（`review_llm` 配置）
+4. **多 LLM 配置**：支持多个 LLM 供应商，为编译、问答、内容审查三个场景分别配置
 5. **向量 + 关键词混合检索**：问答管道使用 RRF 融合 LanceDB 向量搜索和 FlexSearch 关键词搜索
 
 ---
 
-## gstack 技能
+## 版本历史
 
-Use the /browse skill from gstack for all web browsing. Never use mcp__claude-in-chrome__* tools.
+详见 [CHANGELOG.md](./CHANGELOG.md)
 
-**技能路由规则**：
-- **默认：superpowers**。实现任务（调试、TDD、代码审查、头脑风暴、执行计划等）使用 superpowers 技能
-- **gstack：仅名称调用**。gstack 技能不是斜杠命令，仅当用户明确说出技能名称时调用（如"用 plan-ceo-review 评审方案"）
-
-可用 gstack 技能：office-hours, plan-ceo-review, plan-eng-review, plan-design-review, plan-devex-review, autoplan, investigate, qa, qa-only, review (gstack), design-review, devex-review, design-consultation, ship, land-and-deploy, canary, cso, context-save, context-restore, browse, retro, learn
+当前版本：v0.4.0
