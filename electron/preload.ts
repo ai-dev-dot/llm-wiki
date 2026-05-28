@@ -17,6 +17,9 @@ const ALLOWED_CHANNELS = new Set([
   // LLM
   'llm:test', 'llm:compile', 'llm:compile-v2',
   'llm:qa-v2',
+  // LLM Config
+  'llm:get-config', 'llm:save-config', 'llm:add-provider', 'llm:update-provider',
+  'llm:delete-provider', 'llm:test-connection', 'llm:get-scenario', 'llm:update-scenarios',
   // QA streaming + feedback (Phase 1)
   'qa:ask-stream', 'qa:token', 'qa:token-end', 'qa:feedback',
   // Compile
