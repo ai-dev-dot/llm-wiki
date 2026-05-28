@@ -57,3 +57,28 @@ function getConfigPath(): string {
   } catch { /* not in Electron context */ }
   return appDataPath
 }
+
+export function getLLMConfig(): LLMConfig {
+  const p = getConfigPath()
+  if (!fs.existsSync(p)) return JSON.parse(JSON.stringify(DEFAULT_CONFIG))
+  try {
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf-8'))
+    return {
+      providers: parsed.providers || [],
+      scenarios: { ...DEFAULT_CONFIG.scenarios, ...(parsed.scenarios || {}) },
+      enable_content_review: parsed.enable_content_review ?? true,
+    }
+  } catch (err) {
+    console.error('[LLMStore] Failed to parse config:', err)
+    return JSON.parse(JSON.stringify(DEFAULT_CONFIG))
+  }
+}
+
+export function saveLLMConfig(config: LLMConfig): void {
+  const p = getConfigPath()
+  const dir = path.dirname(p)
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true })
+  }
+  fs.writeFileSync(p, JSON.stringify(config, null, 2), 'utf-8')
+}
