@@ -251,7 +251,7 @@ async function reviewContent(
   rawSummary: string,
   rawFileName: string,
   kbPath: string,
-  reviewSettings: LLMConfig,
+  reviewSettings: { provider: string; apiKey: string; baseURL: string; model: string },
 ): Promise<ReviewResult> {
   const reviewPrompt = [
     { role: 'system' as const, content: `你是一个 Wiki 页面内容审查员。你的任务是检查 AI 生成的 Wiki 页面质量，重点关注：
