@@ -65,6 +65,18 @@ export function useIPC() {
     updateSchema: (kbPath: string) =>
       api.invoke('schema:update', kbPath) as Promise<{ success: boolean; updated: string[]; error?: string }>,
 
+    // Prompt templates
+    listPromptTemplates: (kbPath: string) =>
+      api.invoke('prompt:list-templates', kbPath) as Promise<any[]>,
+    getPromptTemplate: (kbPath: string, templateId: string) =>
+      api.invoke('prompt:get-template', kbPath, templateId) as Promise<any>,
+    savePromptTemplate: (kbPath: string, templateId: string, data: any) =>
+      api.invoke('prompt:save-template', kbPath, templateId, data) as Promise<{ success: boolean }>,
+    resetPromptTemplate: (kbPath: string, templateId: string) =>
+      api.invoke('prompt:reset-template', kbPath, templateId) as Promise<{ success: boolean }>,
+    renderPromptPreview: (kbPath: string, templateId: string) =>
+      api.invoke('prompt:render-preview', kbPath, templateId) as Promise<{ role: string; content: string }[]>,
+
     // Settings
     getSettings: () =>
       api.invoke('settings:get') as Promise<any>,

@@ -36,6 +36,13 @@ export function createMockIPC(overrides: MockIPCOverrides = {}) {
     checkSchemaUpdate: vi.fn().mockResolvedValue({ updateAvailable: false, currentVersion: 1, latestVersion: 1 }),
     updateSchema: vi.fn().mockResolvedValue({ success: true, updated: [] }),
 
+    // Prompt templates
+    listPromptTemplates: vi.fn().mockResolvedValue([]),
+    getPromptTemplate: vi.fn().mockResolvedValue({ meta: { id: '', name: '', description: '', scenario: 'compile', variables: [] }, messages: [] }),
+    savePromptTemplate: vi.fn().mockResolvedValue({ success: true }),
+    resetPromptTemplate: vi.fn().mockResolvedValue({ success: true }),
+    renderPromptPreview: vi.fn().mockResolvedValue([]),
+
     getSettings: vi.fn().mockResolvedValue(o.settings ?? {}),
     saveSettings: vi.fn().mockResolvedValue({ success: true }),
 
