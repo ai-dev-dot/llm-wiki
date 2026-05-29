@@ -42,6 +42,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import { resolveSafePath } from './path-utils'
 import { loadSchemaPrompt } from './schema-loader'
+import { loadTemplate, renderTemplate, listTemplates, saveTemplate, resetTemplate } from './prompt-engine'
 import { Worker } from 'worker_threads'
 import type { EmbeddingService } from './embedding-service'
 
@@ -506,6 +507,34 @@ export function registerIPCHandlers() {
 
   ipcMain.handle('schema:update', (_event, kbPath: string) => {
     return updateSchema(kbPath)
+  })
+
+  // Prompt template management
+  ipcMain.handle('prompt:list-templates', (_event, kbPath: string) => {
+    return listTemplates(kbPath)
+  })
+
+  ipcMain.handle('prompt:get-template', (_event, kbPath: string, templateId: string) => {
+    return loadTemplate(kbPath, templateId)
+  })
+
+  ipcMain.handle('prompt:save-template', (_event, kbPath: string, templateId: string, data: any) => {
+    saveTemplate(kbPath, templateId, data)
+    return { success: true }
+  })
+
+  ipcMain.handle('prompt:reset-template', (_event, kbPath: string, templateId: string) => {
+    resetTemplate(kbPath, templateId)
+    return { success: true }
+  })
+
+  ipcMain.handle('prompt:render-preview', (_event, kbPath: string, templateId: string) => {
+    const tpl = loadTemplate(kbPath, templateId)
+    const sampleVars: Record<string, string> = {}
+    for (const v of tpl.meta.variables) {
+      sampleVars[v.name] = v.description || `[${v.name}]`
+    }
+    return renderTemplate(tpl, sampleVars)
   })
 
   // Settings

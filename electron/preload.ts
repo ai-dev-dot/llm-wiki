@@ -12,6 +12,9 @@ const ALLOWED_CHANNELS = new Set([
   'url:fetch',
   // Schema
   'schema:list', 'schema:write', 'schema:check-update', 'schema:update',
+  // Prompt templates
+  'prompt:list-templates', 'prompt:get-template', 'prompt:save-template',
+  'prompt:reset-template', 'prompt:render-preview',
   // Settings
   'settings:get', 'settings:save', 'settings:get-advanced', 'settings:save-advanced',
   // LLM
