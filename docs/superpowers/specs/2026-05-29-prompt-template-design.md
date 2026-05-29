@@ -411,7 +411,27 @@ const result = await chat(messages, template.meta.scenario)
 
 ### 7.3 conversationHistory 处理
 
-`qa-main` 模板的 `conversationHistory` 变量比较特殊——它不是模板内容的一部分，而是需要作为独立消息插入到消息数组中。处理方式：
+**什么是 conversationHistory？**
+
+问答管道支持多轮对话。用户首次提问后可以继续追问，系统会加载最近 N 轮历史消息（默认 10 轮），让 LLM 理解对话上下文。
+
+数据来源：`conversation-store.ts` 中按 `convId` 存储的对话记录，每条消息包含 `role`（user/assistant）和 `content`。
+
+消息结构示例：
+```
+[
+  { role: 'user', content: '什么是 RAG？' },
+  { role: 'assistant', content: 'RAG（检索增强生成）是...' },
+  { role: 'user', content: '它和 fine-tuning 有什么区别？' },
+  { role: 'assistant', content: '主要区别在于...' }
+]
+```
+
+**为什么不能放在模板里？**
+
+conversationHistory 是一组**交替的 user/assistant 消息**，每条都是独立的消息角色。模板的单个 .md 文件只能定义一个角色的内容，无法在一个文件中表达多条不同角色的消息。因此必须在代码层注入。
+
+**注入方式**：
 
 ```typescript
 // qa-service.ts
