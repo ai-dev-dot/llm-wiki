@@ -4,6 +4,7 @@
  */
 import { getSettings } from './settings-store'
 import { chat } from './llm-service'
+import { loadTemplate, renderTemplate } from './prompt-engine'
 
 /**
  * Fetch a URL, extract the HTML body text, and use LLM to produce clean
@@ -12,6 +13,7 @@ import { chat } from './llm-service'
 export async function fetchAndExtract(
   url: string,
   overrideSettings?: { provider: string; apiKey: string; baseURL: string; model: string },
+  kbPath?: string,
 ): Promise<{ success: boolean; content?: string; title?: string; error?: string }> {
   // 1. Validate URL
   let parsed: URL
@@ -75,16 +77,22 @@ export async function fetchAndExtract(
   // 5. LLM extraction — convert extracted text to clean Markdown
   try {
     const settings = overrideSettings || getSettings().llm
-    const content = await chat([
-      {
-        role: 'system',
-        content: '你是一个网页内容提取器。从给定的网页文本中提取正文内容，输出为干净的中文 Markdown。过滤掉导航、广告、侧边栏、页脚等非正文内容。保留文章标题、段落、列表和重要信息。不要输出任何解释，只输出 Markdown。',
-      },
-      {
-        role: 'user',
-        content: `网页标题：${pageTitle}\n\n提取的文本：\n${bodyText}`,
-      },
-    ], overrideSettings)
+    const messages = kbPath
+      ? (() => {
+          const tpl = loadTemplate(kbPath, 'url-extract')
+          return renderTemplate(tpl, { pageTitle, bodyText })
+        })()
+      : [
+          {
+            role: 'system' as const,
+            content: '你是一个网页内容提取器。从给定的网页文本中提取正文内容，输出为干净的中文 Markdown。过滤掉导航、广告、侧边栏、页脚等非正文内容。保留文章标题、段落、列表和重要信息。不要输出任何解释，只输出 Markdown。',
+          },
+          {
+            role: 'user' as const,
+            content: `网页标题：${pageTitle}\n\n提取的文本：\n${bodyText}`,
+          },
+        ]
+    const content = await chat(messages as any, overrideSettings)
     return { success: true, content, title: pageTitle }
   } catch {
     // LLM unavailable — return raw text as fallback

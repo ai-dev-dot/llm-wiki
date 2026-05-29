@@ -41,7 +41,6 @@ import pathModule from 'path'
 import crypto from 'crypto'
 import fs from 'fs'
 import { resolveSafePath } from './path-utils'
-import { loadSchemaPrompt } from './schema-loader'
 import { loadTemplate, renderTemplate, listTemplates, saveTemplate, resetTemplate } from './prompt-engine'
 import { Worker } from 'worker_threads'
 import type { EmbeddingService } from './embedding-service'
@@ -487,7 +486,7 @@ export function registerIPCHandlers() {
   })
 
   ipcMain.handle('url:fetch', async (_event, url: string, overrideSettings?: any) => {
-    return fetchAndExtract(url, overrideSettings)
+    return fetchAndExtract(url, overrideSettings, getKBPath())
   })
 
   // Schema
@@ -632,17 +631,17 @@ export function registerIPCHandlers() {
       } else {
         // Fix iteration: feed validation issues back to LLM
         const issues = validateMultiPage(lastOutput)
-        const errorList = issues.reports
+        const errorArray = issues.reports
           .flatMap(r => r.issues)
           .map(iss => `[${iss.severity}] ${iss.rule}: ${iss.message}`)
-          .join('\n')
 
-        const schema = loadSchemaPrompt(kbPath)
-
-        compileResult = await chat([
-          { role: 'system', content: schema },
-          { role: 'user', content: `你上一轮编译的输出有以下质量问题，请逐一修复后重新输出完整的 Wiki 页面：\n\n${errorList}\n\n上一轮输出：\n${lastOutput}` },
-        ])
+        const retryTemplate = loadTemplate(kbPath, 'ipc-compile-retry')
+        const retryMessages = renderTemplate(retryTemplate, {
+          reviewFeedback: errorArray.join('\n'),
+          previousOutput: lastOutput,
+          errorList: errorArray,
+        })
+        compileResult = await chat(retryMessages as ChatMessage[])
       }
 
       lastOutput = compileResult
