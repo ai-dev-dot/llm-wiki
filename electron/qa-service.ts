@@ -20,6 +20,7 @@ import { distanceToSimilarity } from './vector-utils'
 import { logQAAnalytics, QAStepMetrics, FeedbackWeightRecord } from './qa-analytics'
 import { search as keywordSearch } from './search-indexer'
 import { rewriteQuery } from './query-rewriter'
+import { loadTemplate, renderTemplate } from './prompt-engine'
 import { logGap } from './gap-store'
 import { listConversations } from './conversation-store'
 import fs from 'fs'
@@ -358,37 +359,6 @@ export async function buildContext(
 }
 
 // ---------------------------------------------------------------------------
-// System prompt builder
-// ---------------------------------------------------------------------------
-
-function buildSystemPrompt(kbPath: string, contextText: string): string {
-  const systemPath = path.join(kbPath, 'schema', 'system.md')
-  let schemaContent = ''
-  try {
-    schemaContent = fs.readFileSync(systemPath, 'utf-8')
-  } catch {
-    // No system.md — use minimal fallback.
-  }
-
-  return (
-    `${schemaContent}\n\n` +
-    `你是一个知识库问答助手。你必须**严格基于**下面"参考资料"中的内容回答问题。\n\n` +
-    `规则：\n` +
-    `1. **禁止编造**：只能使用参考资料中明确出现的信息。如果资料中没有，直接说"资料未提供相关信息"。\n` +
-    `2. **引用来源**：回答时注明信息来自哪个页面。使用【来源：页面标题】的格式。\n` +
-    `3. **综合回答**：如果多个资料提供不同角度的信息，请综合并指出差异。\n` +
-    `4. **简洁清晰**：回答直接切中要点，不绕弯子。\n\n` +
-    `在回答末尾，添加 3 个用户可能感兴趣的后续问题，格式如下：\n\n` +
-    `## 建议问题\n` +
-    `1. 问题一\n` +
-    `2. 问题二\n` +
-    `3. 问题三\n\n` +
-    `---\n\n` +
-    `## 参考资料\n\n${contextText}`
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Non-streaming QA (backward-compatible — refactored to use buildContext)
 // ---------------------------------------------------------------------------
 
@@ -422,17 +392,18 @@ export async function semanticQA(
     }
 
     const t5 = performance.now()
-    const systemPrompt = buildSystemPrompt(kbPath, ctx.contextText)
-
-    const allMessages: ChatMessage[] = [
-      { role: 'system', content: systemPrompt },
-    ]
-    if (conversationHistory && conversationHistory.length > 0) {
-      for (const msg of conversationHistory) {
-        allMessages.push(msg)
-      }
-    }
-    allMessages.push({ role: 'user', content: `问题：${question}` })
+    const qaTemplate = loadTemplate(kbPath, 'qa-main')
+    const baseMessages = renderTemplate(qaTemplate, {
+      question,
+      contextText: ctx.contextText,
+    })
+    const systemMsg = baseMessages.filter(m => m.role === 'system')
+    const userMsg = baseMessages.filter(m => m.role === 'user')
+    const historyMsgs = (conversationHistory || []).map(h => ({
+      role: h.role as 'user' | 'assistant',
+      content: h.content,
+    }))
+    const allMessages: ChatMessage[] = [...systemMsg, ...historyMsgs, ...userMsg]
 
     const response = await chat(allMessages, overrideSettings, { kbPath, role: 'qa', qaSessionId })
     m.llmMs = Math.round(performance.now() - t5)
@@ -447,7 +418,7 @@ export async function semanticQA(
     // LLM-based archive suggestion (lightweight check)
     let suggestArchive = false
     try {
-      suggestArchive = await checkArchiveWorthy(question, cleanAnswer, ctx.sources, overrideSettings)
+      suggestArchive = await checkArchiveWorthy(question, cleanAnswer, ctx.sources, kbPath, overrideSettings)
     } catch { /* non-critical */ }
 
     // Optional: content review for answer quality
@@ -487,31 +458,12 @@ export async function reviewQAAnswer(
   kbPath: string,
   overrideSettings?: { provider: string; apiKey: string; baseURL: string; model: string },
 ): Promise<{ passed: boolean; archiveWorthy: boolean; feedback: string }> {
-  const sourceList = sources.map(s => `- ${s.title}`).join('\n') || '（无来源）'
-
-  const reviewPrompt: ChatMessage[] = [
-    { role: 'system', content: '你是一个事实核查助手。你的任务是：1) 检查 AI 回答是否严格基于来源文档，没有编造信息；2) 判断这个回答是否包含有价值的综合、对比或新洞察，值得作为独立 Wiki 页面归档。' },
-    { role: 'user', content: [
-      `## 用户问题`,
-      question,
-      '',
-      `## AI 回答`,
-      answer,
-      '',
-      `## 参考来源列表`,
-      sourceList,
-      '',
-      `请逐项检查：`,
-      `1. 回答中的事实是否都能在来源列表中找到依据？`,
-      `2. 有没有编造或过度推断的内容？`,
-      `3. 这个回答是否对多个来源进行了有价值的综合、对比分析，或形成了来源中未直接表述的新洞察？`,
-      `4. 如果值得归档为 Wiki 页面，它提供了什么独特价值？`,
-      '',
-      `请用以下格式回复：`,
-      `第一行：PASS（通过审查）或 FAIL: 问题描述`,
-      `第二行：ARCHIVE: YES 或 ARCHIVE: NO，附一句话理由`,
-    ].join('\n') },
-  ]
+  const reviewTemplate = loadTemplate(kbPath, 'qa-review')
+  const reviewPrompt = renderTemplate(reviewTemplate, {
+    question,
+    answer,
+    sourcePages: sources.map(s => ({ title: s.title })),
+  }) as ChatMessage[]
 
   try {
     const response = await chat(reviewPrompt, overrideSettings, { kbPath, role: 'review' })
@@ -554,23 +506,17 @@ export async function checkArchiveWorthy(
   question: string,
   answer: string,
   sources: { title: string }[],
+  kbPath: string,
   overrideSettings?: { provider: string; apiKey: string; baseURL: string; model: string },
 ): Promise<boolean> {
   if (!isArchiveCandidate(answer, sources)) return false
 
-  const sourceTitles = sources.map(s => s.title).join('、') || '无'
-
-  const checkPrompt: ChatMessage[] = [
-    { role: 'system', content: '你是一个知识管理助手。判断问答是否值得归档为 Wiki 页面。只回答 YES 或 NO。' },
-    { role: 'user', content: [
-      `问题：${question}`,
-      `回答：${answer.slice(0, 500)}`,
-      `来源：${sourceTitles}`,
-      '',
-      `这个回答是否包含有价值的综合、对比分析或新洞察，值得作为独立 Wiki 页面保存？`,
-      `只回答 ARCHIVE: YES 或 ARCHIVE: NO。`,
-    ].join('\n') },
-  ]
+  const checkTemplate = loadTemplate(kbPath, 'qa-archive-check')
+  const checkPrompt = renderTemplate(checkTemplate, {
+    question,
+    answer: answer.slice(0, 500),
+    sourceTitles: sources.map(s => s.title).join('、') || '无',
+  }) as ChatMessage[]
 
   try {
     const response = await chat(checkPrompt, overrideSettings)
@@ -630,17 +576,18 @@ export async function* semanticQAStream(
 
     const t5 = performance.now()
     console.log(`[QA] 开始 LLM 生成...`)
-    const systemPrompt = buildSystemPrompt(kbPath, ctx.contextText)
-
-    const allMessages: ChatMessage[] = [
-      { role: 'system', content: systemPrompt },
-    ]
-    if (conversationHistory && conversationHistory.length > 0) {
-      for (const msg of conversationHistory) {
-        allMessages.push(msg)
-      }
-    }
-    allMessages.push({ role: 'user', content: `问题：${question}` })
+    const qaTemplate = loadTemplate(kbPath, 'qa-main')
+    const baseMessages = renderTemplate(qaTemplate, {
+      question,
+      contextText: ctx.contextText,
+    })
+    const systemMsg = baseMessages.filter(m => m.role === 'system')
+    const userMsg = baseMessages.filter(m => m.role === 'user')
+    const historyMsgs = (conversationHistory || []).map(h => ({
+      role: h.role as 'user' | 'assistant',
+      content: h.content,
+    }))
+    const allMessages: ChatMessage[] = [...systemMsg, ...historyMsgs, ...userMsg]
 
     const stream = chatStream(allMessages, overrideSettings, { kbPath, role: 'qa', qaSessionId }, signal)
     let accumulated = ''
