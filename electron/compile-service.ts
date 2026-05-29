@@ -17,10 +17,10 @@ import type { SourceRecord, ConflictRecord } from './index-db'
 import { VectorDB } from './vector-db'
 import type { ChunkInput, SearchResult } from './vector-db'
 import { EmbeddingService } from './embedding-service'
-import { compileNewPages, chat } from './llm-service'
+import { compileNewPages, chat, type ChatMessage } from './llm-service'
 import { stripThinking } from './utils'
 import { distanceToSimilarity } from './vector-utils'
-import { loadSchemaPrompt } from './schema-loader'
+import { loadTemplate, renderTemplate } from './prompt-engine'
 import { normalizeWikiPage } from './wiki-normalizer'
 import { getScenarioLLM, getLLMConfig } from './llm-store'
 import type { LLMProvider } from './llm-store'
@@ -253,32 +253,15 @@ async function reviewContent(
   kbPath: string,
   reviewSettings: { provider: string; apiKey: string; baseURL: string; model: string },
 ): Promise<ReviewResult> {
-  const reviewPrompt = [
-    { role: 'system' as const, content: `你是一个 Wiki 页面内容审查员。你的任务是检查 AI 生成的 Wiki 页面质量，重点关注：
-
-1. **事实准确性**：页面内容是否忠实于原始资料？有没有编造原始资料中不存在的信息？
-2. **完整性**：是否遗漏了原始资料中的重要信息？
-3. **逻辑连贯性**：章节结构是否合理？表述是否清晰无矛盾？
-4. **[[链接]]质量**：内部链接是否指向有实际关联的主题？是否存在乱挂链接的情况？
-5. **格式合规**：YAML frontmatter 是否正确？Markdown 语法是否正确？
-6. **Wiki 质量**：是否存在过度拆分的问题？每个页面是否是一个可独立阅读的、有足够深度的知识主题？如果一个页面只包含一两个段落或一个定义而没有实质展开，应指出应该合并到哪个上级页面。每个页面应至少有 2 个 ## 小节和 300 字以上正文。优先合并，不要碎片化。
-
-输出格式：如果质量合格，回复 "PASS"。如果存在问题，逐条列出具体问题和修复建议。` },
-    { role: 'user' as const, content: [
-      `请审查以下编译任务生成的 Wiki 页面。特别关注：生成的页面数量是否合理？是否过度拆分了原始资料？每个页面是否能作为独立的知识单元存在？`,
-      '',
-      `## 原始资料（摘要）`,
-      rawSummary,
-      '',
-      `## 生成的 Wiki 页面`,
-      compileOutput.slice(0, 8000),
-      '',
-      `原始资料文件：${rawFileName}`,
-    ].join('\n') },
-  ]
+  const reviewTemplate = loadTemplate(kbPath, 'compile-review')
+  const reviewPrompt = renderTemplate(reviewTemplate, {
+    rawFileName,
+    rawSummary,
+    compileOutput: compileOutput.slice(0, 8000),
+  })
 
   try {
-    const result = await chat(reviewPrompt, reviewSettings, { kbPath, role: 'review' })
+    const result = await chat(reviewPrompt as ChatMessage[], reviewSettings, { kbPath, role: 'review' })
     const trimmed = result.trim().toUpperCase()
     if (trimmed.startsWith('PASS') || trimmed === '通过' || trimmed === '合格') {
       return { passed: true }
@@ -458,68 +441,34 @@ export async function incrementalCompile(
   emit(3, 'LLM 生成编译计划', '正在分析新资料与现有知识的关系...', 45)
   await yield_()
 
-  // Build the schema prompt from schema files.
-  const schemaContent = loadSchemaPrompt(kbPath)
-
-  // Build the user prompt: raw summary + candidate page contents + JSON instruction.
+  // Build template variables for compile-plan prompt.
   const rawSummary = trimContent(rawContent, 2000)
 
-  let candidateSections = ''
-  if (candidatePageContents.length > 0) {
-    candidateSections = candidatePageContents
-      .map(p => `### ${p.title}\n${trimContent(p.content, 1500)}`)
-      .join('\n\n---\n\n')
-  } else {
-    candidateSections = '（未找到语义相似的已有页面——所有知识都是新的）'
+  // Build similarity map: page title → best similarity score.
+  const titleSimilarity = new Map<string, number>()
+  for (const [pageId, agg] of rankedPages) {
+    const page = db.getPageById(pageId)
+    if (page) titleSimilarity.set(page.title, agg.totalScore / agg.hits)
   }
 
-  const verificationUserPrompt = [
-    '请分析以下新资料与知识库已有页面的关联关系，输出 JSON 格式的编译计划（compile plan）。',
-    '',
-    '## 新资料',
-    `文件名：${rawFileName}`,
-    '',
-    '内容摘要：',
-    rawSummary,
-    '',
-    '## 候选相关页面',
-    candidateSections,
-    '',
-    '## 任务',
-    '1. 判断哪些已有页面需要更新——优先将新内容合并更新到已有页面，列出页面名称、需更新的章节、更新原因',
-    '2. 判断是否需要创建新页面——只在主题差异大且新内容足够独立成文（> 2 个小节）时才新建。如果一个已有页面可以通过增加一个章节来容纳新内容，就不要新建。',
-    '3. 检测新旧内容之间的矛盾——信息冲突、数值矛盾、观点矛盾等',
-    '',
-    '## 输出格式要求',
-    '请**只输出**以下 JSON 格式，不要附加任何其他文字或 markdown 标记：',
-    '',
-    '```json',
-    '{',
-    '  "updates": [',
-    '    {"page": "已有页面名", "sections": "需更新的章节描述", "reason": "更新原因说明"}',
-    '  ],',
-    '  "new_pages": [',
-    '    {"title": "新页面标题", "reason": "创建原因说明"}',
-    '  ],',
-    '  "conflicts": [',
-    '    {"target_page": "冲突页面名", "description": "矛盾描述", "source1": "来源A描述", "source2": "来源B描述", "suggested_resolution": "建议解决方案"}',
-    '  ]',
-    '}',
-    '```',
-    '',
-    '如果没有某种类型的操作，请使用空数组。',
-  ].join('\n')
+  const candidatePages = candidatePageContents.map(p => ({
+    title: p.title,
+    content: trimContent(p.content, 1500),
+    similarity: String(Math.round((titleSimilarity.get(p.title) ?? 0) * 100) / 100),
+  }))
 
-  const planMessages = [
-    { role: 'system' as const, content: schemaContent },
-    { role: 'user' as const, content: verificationUserPrompt },
-  ]
+  const planTemplate = loadTemplate(kbPath, 'compile-plan')
+  const planMessages = renderTemplate(planTemplate, {
+    rawFileName,
+    rawSummary,
+    candidatePages,
+  })
 
   const planT0 = Date.now()
   let plan: CompilePlan
   try {
     console.log(`[Compile] Step 3 — LLM 编译计划生成中...`)
-    const planResponse = await chat(planMessages, overrideSettings, { kbPath, role: 'compile' })
+    const planResponse = await chat(planMessages as ChatMessage[], overrideSettings, { kbPath, role: 'compile' })
     console.log(`[Compile] Step 3 完成 (${((Date.now() - planT0) / 1000).toFixed(1)}s)`)
     const parsed = parsePlanJson(planResponse)
     if (parsed) {
@@ -593,26 +542,16 @@ export async function incrementalCompile(
       try {
         const retryT0 = Date.now()
         console.log(`[Compile] Step 4.5 — 根据审查意见重新生成...`)
-        const schemaContent = loadSchemaPrompt(kbPath)
-        const retryPrompt = [
-          { role: 'system' as const, content: schemaContent },
-          { role: 'user' as const, content: [
-            '你之前生成的 Wiki 页面经内容审查后发现了以下问题，请逐一修复后重新输出完整的 Wiki 页面：',
-            '',
-            '## 审查意见',
-            reviewResult.feedback,
-            '',
-            '## 上一轮输出',
-            compileOutput,
-            '',
-            '请直接输出修复后的完整 Wiki 页面 Markdown（包含 YAML frontmatter）。',
-          ].join('\n') },
-        ]
+        const retryTemplate = loadTemplate(kbPath, 'compile-retry')
+        const retryPrompt = renderTemplate(retryTemplate, {
+          reviewFeedback: reviewResult.feedback,
+          previousOutput: compileOutput,
+        })
         const compileOverride = overrideSettings ?? (() => {
           const p = getScenarioLLM('compile')
           return p ? providerToOverrideSettings(p) : undefined
         })()
-        const retryOutput = await chat(retryPrompt, compileOverride, { kbPath, role: 'compile' })
+        const retryOutput = await chat(retryPrompt as ChatMessage[], compileOverride, { kbPath, role: 'compile' })
         console.log(`[Compile] Step 4.5 重新生成完成 (${((Date.now() - retryT0) / 1000).toFixed(1)}s)`)
         compileOutput = retryOutput
         reviewFeedback = reviewResult.feedback

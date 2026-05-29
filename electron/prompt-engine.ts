@@ -118,8 +118,8 @@ function renderContent(
         .map((item: Record<string, string>) => {
           // 替换内部的 {{.}} (当前元素) 和 {{field}} (字段访问)
           let rendered = innerTemplate
-          // {{.}} 替换为 JSON.stringify(item) 或空
-          rendered = rendered.replace(/\{\{\.\}\}/g, JSON.stringify(item))
+          // {{.}} 替换为当前元素（字符串直接输出，对象用 JSON）
+          rendered = rendered.replace(/\{\{\.\}\}/g, typeof item === 'string' ? item : JSON.stringify(item))
           // {{field}} 替换为 item[field]
           rendered = rendered.replace(/\{\{(\w+)\}\}/g, (fieldMatch, fieldName: string) => {
             return item[fieldName] ?? fieldMatch

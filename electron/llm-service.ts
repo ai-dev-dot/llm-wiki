@@ -4,7 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { getSettings } from './settings-store'
 import { getScenarioLLM } from './llm-store'
-import { loadSchemaPrompt } from './schema-loader'
+import { loadTemplate, renderTemplate } from './prompt-engine'
 import { logLLMInteraction, type LLMLogEntry } from './llm-logger'
 import { stripThinking, extractThinking } from './utils'
 
@@ -373,44 +373,24 @@ export async function compileNewPages(
   kbPath: string,
   overrideSettings?: { provider: string; apiKey: string; baseURL: string; model: string },
 ): Promise<string> {
-  // Schema includes format rules + few-shot example (see compile-rules.md)
-  const fullSchema = loadSchemaPrompt(kbPath)
+  // Step 1 — Analysis (loads template from schema/prompts/compile-analysis/)
+  const analysisTemplate = loadTemplate(kbPath, 'compile-analysis')
+  const analysisPrompt = renderTemplate(analysisTemplate, {
+    rawFileName,
+    rawContent: rawContent.slice(0, 8000),
+    wikiPageTitles: existingWikiTitles,
+  })
 
-  const existingList = existingWikiTitles.length > 0
-    ? `\n## 已有 Wiki 页面\n${existingWikiTitles.map(t => `- ${t}`).join('\n')}`
-    : '\n## 已有 Wiki 页面\n（暂无，这是第一个编译任务）'
+  const analysis = await chat(analysisPrompt as ChatMessage[], overrideSettings, { kbPath, role: 'compile' })
 
-  // Step 1 — Analysis (sees full schema including format example)
-  const analysisPrompt: ChatMessage[] = [
-    { role: 'system', content: fullSchema },
-    { role: 'user', content: `分析以下资料。识别：1) 资料整体主题和结构 2) 哪些已有页面可以合并更新 3) 如果确实需要新建页面，主题差异是否足够大且各有独立成文的内容？优先合并，只在必要时新建。\n\n## 资料：${rawFileName}\n\n${rawContent.slice(0, 8000)}\n${existingList}` },
-  ]
+  // Step 2 — Generation (loads template from schema/prompts/compile-generation/)
+  const generationTemplate = loadTemplate(kbPath, 'compile-generation')
+  const generationPrompt = renderTemplate(generationTemplate, {
+    rawFileName,
+    rawContent: rawContent.slice(0, 8000),
+    wikiPageTitles: existingWikiTitles,
+    analysisResult: analysis,
+  })
 
-  const analysis = await chat(analysisPrompt, overrideSettings, { kbPath, role: 'compile' })
-
-  // Step 2 — Generation (same schema, with concrete task instruction)
-  const generationPrompt: ChatMessage[] = [
-    { role: 'system', content: fullSchema },
-    { role: 'user', content: [
-      '根据分析结果生成 Wiki 页面，严格遵守系统指令中的输出格式（Few-shot 示例）。',
-      '',
-      '要求：',
-      '- 优先合并相关内容，每个页面至少 2 个 ## 小节和 300 字正文',
-      '- 每个页面必须以 `---`（YAML frontmatter）开头',
-      '- 禁止输出开场白、解释或结尾语',
-      '',
-      `## 资料：${rawFileName}`,
-      '',
-      rawContent.slice(0, 8000),
-      '',
-      existingList,
-      '',
-      `## 分析结果`,
-      analysis,
-      '',
-      '请直接输出 Wiki 页面 Markdown。',
-    ].join('\n') },
-  ]
-
-  return chat(generationPrompt, overrideSettings, { kbPath, role: 'compile' })
+  return chat(generationPrompt as ChatMessage[], overrideSettings, { kbPath, role: 'compile' })
 }

@@ -10,6 +10,7 @@ import path from 'path'
 import os from 'os'
 import { chat, testConnection, compileNewPages } from '../electron/llm-service'
 import { requireLLMSettings, type LLMSettings } from './helpers/llm-setup'
+import { resetTemplate } from '../electron/prompt-engine'
 
 describe('LLM Service', () => {
   let settings: LLMSettings
@@ -59,6 +60,10 @@ describe('LLM Service', () => {
     ].join('\n'), 'utf-8')
     fs.writeFileSync(path.join(schemaDir, 'style-guide.md'), '# 文风指南\n\n使用自然段落。', 'utf-8')
     fs.writeFileSync(path.join(schemaDir, 'links-rules.md'), '# 链接规则\n\n只在相关主题使用链接。', 'utf-8')
+
+    // Initialize prompt template directories (required by template engine)
+    resetTemplate(tmpDir, 'compile-analysis')
+    resetTemplate(tmpDir, 'compile-generation')
   })
 
   // -- chat --
