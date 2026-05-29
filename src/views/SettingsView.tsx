@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { useIPC, type RebuildProgress } from '../hooks/useIPC'
 import LLMManager from '../components/LLMManager'
+import PromptTemplateManager from '../components/PromptTemplateManager'
 
 interface Props { kbPath: string }
 
 export default function SettingsView({ kbPath }: Props) {
-  const [activeTab, setActiveTab] = useState<'general' | 'advanced'>('general')
+  const [activeTab, setActiveTab] = useState<'general' | 'advanced' | 'prompts'>('general')
 
   // General tab state
   const [exportStatus, setExportStatus] = useState<string | null>(null)
@@ -37,7 +38,7 @@ export default function SettingsView({ kbPath }: Props) {
     if (activeTab === 'general') {
       ipc.checkSamples(kbPath).then(r => setSamplesLoaded(r.loaded))
       ipc.checkSchemaUpdate(kbPath).then(setSchemaUpdate)
-    } else {
+    } else if (activeTab === 'advanced') {
       loadAdvancedData()
     }
   }, [kbPath, activeTab])
@@ -155,6 +156,12 @@ export default function SettingsView({ kbPath }: Props) {
           className={`px-5 py-2.5 text-sm font-medium rounded-t-lg transition-colors ${activeTab === 'advanced' ? 'bg-gray-800 text-text border-b-2 border-accent' : 'text-text-muted hover:text-text hover:bg-gray-800/50'}`}
         >
           高级
+        </button>
+        <button
+          onClick={() => setActiveTab('prompts')}
+          className={`px-5 py-2.5 text-sm font-medium rounded-t-lg transition-colors ${activeTab === 'prompts' ? 'bg-gray-800 text-text border-b-2 border-accent' : 'text-text-muted hover:text-text hover:bg-gray-800/50'}`}
+        >
+          Prompt 模板
         </button>
       </div>
 
@@ -478,6 +485,11 @@ export default function SettingsView({ kbPath }: Props) {
             )}
           </section>
         </>
+      )}
+
+      {/* ==================== TAB: Prompt 模板 ==================== */}
+      {activeTab === 'prompts' && (
+        <PromptTemplateManager kbPath={kbPath} />
       )}
       </div>
     </div>
