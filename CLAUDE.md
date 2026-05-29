@@ -54,11 +54,13 @@ electron/           # 主进程（Node.js + 原生模块）
   vector-db.ts      # LanceDB 封装
   index-db.ts       # SQLite 封装（better-sqlite3）
   llm-store.ts      # LLM 配置管理（多供应商、场景配置）
+  prompt-engine.ts  # Prompt 模板引擎（加载、渲染、变量插值）
+  prompt-defaults.ts # 10 个内置默认 Prompt 模板
 
 src/                # 渲染进程（React + Tailwind）
   App.tsx           # 根组件，视图路由
   views/            # 7 个主视图：QAView, IngestView, WikiView, SettingsView, GraphView, SystemView, LogViewer
-  components/       # UI 组件（含 LLMManager.tsx）
+  components/       # UI 组件（含 LLMManager.tsx, PromptTemplateManager.tsx）
   hooks/useIPC.ts   # IPC 类型化封装
 ```
 
@@ -82,6 +84,12 @@ llm:get-config, llm:save-config, llm:add-provider, llm:update-provider
 llm:delete-provider, llm:test-connection, llm:get-scenario, llm:update-scenarios
 ```
 
+**Prompt 模板通道**：
+```
+prompt:list-templates, prompt:get-template, prompt:save-template
+prompt:reset-template, prompt:render-preview
+```
+
 ### 数据架构
 
 ```
@@ -89,6 +97,7 @@ llm:delete-provider, llm:test-connection, llm:get-scenario, llm:update-scenarios
 ├── raw/                    # 原始资料（LLM 编译的原料）
 ├── wiki/                   # LLM 编译的知识页面（Markdown，扁平 + 双向链接）
 ├── schema/                 # AI 行为规则（人类可编辑，控制编译和文风）
+│   └── prompts/            # Prompt 模板（每个模板一个目录，含 meta.json + .md 消息文件）
 ├── .index/                 # 索引层（可随时删除重建）
 │   ├── pages.db            # SQLite 元数据
 │   └── vectors.lancedb/    # LanceDB 向量索引
@@ -152,6 +161,7 @@ export KNOWCOMPILE_MODEL="gpt-4o"
 3. **增量编译**：编译管道基于 SHA-256 哈希检测变更，只处理新增/修改的 raw 文件
 4. **多 LLM 配置**：支持多个 LLM 供应商，为编译、问答、内容审查三个场景分别配置
 5. **向量 + 关键词混合检索**：问答管道使用 RRF 融合 LanceDB 向量搜索和 FlexSearch 关键词搜索
+6. **Prompt 模板系统**：所有 LLM prompt 通过模板引擎管理（`prompt-engine.ts`），模板以 Markdown 文件存放在 `schema/prompts/`，支持 `{{variable}}` 变量插值和 `{{#array}}` 循环
 
 ---
 

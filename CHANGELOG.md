@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.5.0 (2026-05-29)
+
+Prompt 模板管理系统——所有 LLM prompt 从硬编码迁移到基于文件的模板系统，支持变量插值和 UI 管理。
+
+### 新增
+
+- **Prompt 模板引擎** — `electron/prompt-engine.ts` 提供模板加载、Mustache 风格变量插值（`{{variable}}`、`{{#array}}` 循环、`\{{escape}}`）、列表、保存、重置功能。18 个单元测试覆盖。
+- **10 个内置默认模板** — `electron/prompt-defaults.ts` 包含编译管道（6 个）、QA 管道（3 个）、工具（1 个）的完整模板定义。
+- **PromptTemplateManager 组件** — 设置页新增"Prompt 模板"标签页，展示模板卡片网格、变量面板（中文说明）、消息编辑器（system/user/assistant/tool Tab）、保存/重置操作。
+- **5 个 IPC 通道** — `prompt:list-templates`、`prompt:get-template`、`prompt:save-template`、`prompt:reset-template`、`prompt:render-preview`。
+
+### 变更
+
+- **编译管道 5 个 prompt 迁移** — `llm-service.ts`（compile-analysis、compile-generation）和 `compile-service.ts`（compile-plan、compile-review、compile-retry）从硬编码 ChatMessage 数组改为模板调用。
+- **QA 管道 3 个 prompt 迁移** — `qa-service.ts`（qa-main、qa-review、qa-archive-check）从硬编码改为模板调用。删除 `buildSystemPrompt` 函数。
+- **工具 prompt 迁移** — `url-fetcher.ts`（url-extract）和 `ipc-handlers.ts`（ipc-compile-retry）从硬编码改为模板调用。
+- **模板目录自动初始化** — `kb-init.ts` 在知识库初始化时自动创建 `schema/prompts/` 目录和 10 个模板子目录。
+
+### 删除
+
+- **`electron/schema-loader.ts`** — 旧的 schema 文件拼接加载器，已被模板系统完全替代。
+
+### 工程
+
+- **新增 `tests/prompt-engine.test.ts`** — 18 个模板引擎单元测试。
+- **IPC mock 扩展** — `mock-ipc.ts` 新增 5 个 prompt 模板 mock 方法。
+
+---
+
 ## v0.4.0 (2026-05-28)
 
 LLM 配置模块全面重构——多供应商管理、场景化配置、用户完全自定义。

@@ -46,6 +46,8 @@ electron/           # 主进程（Electron main process）
   wiki-normalizer.ts # Wiki 页面规范化
   fs-manager.ts     # 文件系统操作（导入/校验/预览）
   url-fetcher.ts    # URL 抓取 + LLM 正文提取
+  prompt-engine.ts  # Prompt 模板引擎（加载、渲染、变量插值）
+  prompt-defaults.ts # 10 个内置默认 Prompt 模板
   utils.ts          # 共享工具（stripThinking, extractThinking）
   gap-store.ts      # 知识缺口持久化
   report-generator.ts # QA 日报生成器
@@ -69,6 +71,7 @@ src/                # 渲染进程（React）
     RawFileList.tsx    # 文件列表 + 批量编译 + 预览
     DropZone.tsx       # 文件拖放区
     LLMManager.tsx     # LLM 供应商管理 UI
+    PromptTemplateManager.tsx # Prompt 模板管理 UI
   hooks/
     useIPC.ts       # IPC 类型化封装
   test-utils/        # 渲染层测试工具
