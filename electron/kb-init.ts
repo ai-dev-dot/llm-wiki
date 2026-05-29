@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { getDefaultTemplateIds, getDefaultTemplate } from './prompt-defaults'
 
 const DEFAULT_SYSTEM = `# 系统指令
 
@@ -228,9 +229,45 @@ export function initKnowledgeBase(basePath: string): { success: boolean; error?:
       const filePath = path.join(basePath, 'schema', filename)
       if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, content, 'utf-8')
     }
+    initPromptTemplates(basePath)
     writeVersion(basePath)
     return { success: true }
   } catch (error) { return { success: false, error: String(error) } }
+}
+
+/**
+ * 初始化 Prompt 模板目录：为每个内置模板创建子目录 + meta.json + .md 消息文件。
+ * 仅在文件不存在时写入，不覆盖用户自定义内容。
+ */
+export function initPromptTemplates(basePath: string): void {
+  const promptsDir = path.join(basePath, 'schema', 'prompts')
+  if (!fs.existsSync(promptsDir)) {
+    fs.mkdirSync(promptsDir, { recursive: true })
+  }
+
+  for (const templateId of getDefaultTemplateIds()) {
+    const tpl = getDefaultTemplate(templateId)
+    if (!tpl) continue
+
+    const tplDir = path.join(promptsDir, templateId)
+    if (!fs.existsSync(tplDir)) {
+      fs.mkdirSync(tplDir, { recursive: true })
+    }
+
+    // Write meta.json if not exists
+    const metaPath = path.join(tplDir, 'meta.json')
+    if (!fs.existsSync(metaPath)) {
+      fs.writeFileSync(metaPath, JSON.stringify(tpl.meta, null, 2), 'utf-8')
+    }
+
+    // Write message files if not exists
+    for (const [filename, content] of Object.entries(tpl.messages)) {
+      const filePath = path.join(tplDir, filename)
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, content, 'utf-8')
+      }
+    }
+  }
 }
 
 export function getKBPath(): string | null {
